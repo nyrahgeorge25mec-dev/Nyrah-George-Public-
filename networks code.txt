@@ -1,0 +1,164 @@
+@'
+>> import random
+>>
+>> def create_random_tree(n):
+>>     g = [[0 for j in range(n)] for i in range(n)]
+>>
+>>     for new_vertex in range(1, n):
+>>         old_vertex = random.randint(0, new_vertex - 1)
+>>         g[new_vertex][old_vertex] = 1
+>>         g[old_vertex][new_vertex] = 1
+>>
+>>     return g
+>>
+>>
+>> def get_neighbors(g, vertex):
+>>     neighbors = []
+>>
+>>     for j in range(len(g)):
+>>         if g[vertex][j] == 1:
+>>             neighbors.append(j)
+>>
+>>     return neighbors
+>>
+>>
+>> def shortest_path(g, start, end):
+>>     queue = [[start]]
+>>     visited = []
+>>
+>>     while len(queue) > 0:
+>>         path = queue.pop(0)
+>>         current = path[-1]
+>>
+>>         if current == end:
+>>             return path
+>>
+>>         if current not in visited:
+>>             visited.append(current)
+>>
+>>             for neighbor in get_neighbors(g, current):
+>>                 new_path = path + [neighbor]
+>>                 queue.append(new_path)
+>>
+>>     return []
+>>
+>>
+>> def betweenness_by_simulation(g, k):
+>>     n = len(g)
+>>
+>>     total_pairs = 0
+>>     paths_through_k = 0
+>>
+>>     for source in range(n):
+>>         for target in range(n):
+>>
+>>             if source == target:
+>>                 continue
+>>
+>>             if source == k or target == k:
+>>                 continue
+>>
+>>             total_pairs = total_pairs + 1
+>>
+>>             path = shortest_path(g, source, target)
+>>
+>>             if k in path[1:-1]:
+>>                 paths_through_k = paths_through_k + 1
+>>
+>>     return paths_through_k / total_pairs
+>>
+>>
+>> def region_sizes_after_removing_vertex(g, k):
+>>     n = len(g)
+>>     visited = [False for i in range(n)]
+>>
+>>     visited[k] = True
+>>
+>>     region_sizes = []
+>>
+>>     for vertex in range(n):
+>>
+>>         if visited[vertex] == False:
+>>
+>>             stack = [vertex]
+>>             visited[vertex] = True
+>>             size = 0
+>>
+>>             while len(stack) > 0:
+>>                 current = stack.pop()
+>>                 size = size + 1
+>>
+>>                 for neighbor in get_neighbors(g, current):
+>>                     if visited[neighbor] == False:
+>>                         visited[neighbor] = True
+>>                         stack.append(neighbor)
+>>
+>>             region_sizes.append(size)
+>>
+>>     return region_sizes
+>>
+>>
+>> def betweenness_by_formula(g, k):
+>>     n = len(g)
+>>
+>>     regions = region_sizes_after_removing_vertex(g, k)
+>>
+>>     numerator = 0
+>>
+>>     for nm in regions:
+>>         numerator = numerator + nm * (nm - 1)
+>>
+>>     denominator = (n - 1) * (n - 2)
+>>
+>>     Bk = 1 - numerator / denominator
+>>
+>>     return Bk
+>>
+>>
+>> def print_matrix(g):
+>>     for row in g:
+>>         print(row)
+>>
+>>
+>> n = 4
+>> number_of_simulations = 100
+>> all_correct = True
+>>
+>> print("Running 100 random simulations")
+>> print("------------------------------")
+>>
+>> for simulation in range(1, number_of_simulations + 1):
+>>
+>>     g = create_random_tree(n)
+>>
+>>     simulation_correct = True
+>>
+>>     print()
+>>     print("Simulation", simulation)
+>>     print("Adjacency matrix:")
+>>     print_matrix(g)
+>>
+>>     for k in range(n):
+>>
+>>         B_simulation = betweenness_by_simulation(g, k)
+>>         B_formula = betweenness_by_formula(g, k)
+>>
+>>         print("Vertex", k + 1, ": simulation =", B_simulation, ", formula =", B_formula)
+>>
+>>         if abs(B_simulation - B_formula) > 0.000001:
+>>             simulation_correct = False
+>>             all_correct = False
+>>
+>>     if simulation_correct:
+>>         print("Simulation", simulation, "result: SAME")
+>>     else:
+>>         print("Simulation", simulation, "result: DIFFERENT")
+>>
+>> print()
+>> print("Final result:")
+>>
+>> if all_correct:
+>>     print("Formula verified. Betweenness matched in all 100 random simulations.")
+>> else:
+>>     print("Formula not verified. At least one simulation had a mismatch.")
+>> '@ | Set-Content random_betweenness.py
