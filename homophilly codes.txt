@@ -1,0 +1,456 @@
+Windows PowerShell 5.1
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+PS C:\Users\NYRAH> python -m pip install --upgrade pip
+Requirement already satisfied: pip in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (26.2.2)
+Collecting pip
+  Downloading pip-26.3-py3-none-any.whl.metadata (4.6 kB)
+Downloading pip-26.3-py3-none-any.whl (2.0 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 9.3 MB/s  0:00:00
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 26.2.2
+    Uninstalling pip-26.2.2:
+      Successfully uninstalled pip-26.2.2
+  WARNING: The scripts pip.exe, pip3.14.exe and pip3.exe are installed in 'C:\Users\NYRAH\AppData\Local\Python\pythoncore-3.14-64\Scripts' which is not on PATH.
+  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.
+Successfully installed pip-26.3
+PS C:\Users\NYRAH> python -m pip install numpy pandas matplotlib networkx
+Requirement already satisfied: numpy in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (2.4.6)
+Requirement already satisfied: pandas in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (3.0.3)
+Requirement already satisfied: matplotlib in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (3.11.0)
+Requirement already satisfied: networkx in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (3.7)
+Requirement already satisfied: python-dateutil>=2.8.2 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from pandas) (2.9.0.post0)
+Requirement already satisfied: tzdata in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from pandas) (2026.2)
+Requirement already satisfied: contourpy>=1.0.1 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (1.3.3)
+Requirement already satisfied: cycler>=0.10 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (0.12.1)
+Requirement already satisfied: fonttools>=4.22.0 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (4.63.0)
+Requirement already satisfied: kiwisolver>=1.3.1 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (1.5.0)
+Requirement already satisfied: packaging>=20.0 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (26.2)
+Requirement already satisfied: pillow>=9 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (12.3.0)
+Requirement already satisfied: pyparsing>=3 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from matplotlib) (3.3.2)
+Requirement already satisfied: six>=1.5 in .\AppData\Local\Python\pythoncore-3.14-64\Lib\site-packages (from python-dateutil>=2.8.2->pandas) (1.17.0)
+PS C:\Users\NYRAH>
+PS C:\Users\NYRAH> @'
+>> import numpy as np
+>> import pandas as pd
+>> import networkx as nx
+>> import matplotlib.pyplot as plt
+>>
+>>
+>> # ============================================================
+>> # 1. SPECTRAL HOMOPHILY
+>> # ============================================================
+>>
+>> def spectral_homophily(P, group_sizes):
+>>
+>>     P = np.array(P, dtype=float)
+>>     n = np.array(group_sizes, dtype=float)
+>>
+>>     # Q_kl = n_k * n_l * P_kl
+>>     Q = np.outer(n, n) * P
+>>
+>>     # Expected total degree of each group
+>>     d = np.sum(Q, axis=1)
+>>
+>>     # Group interaction matrix
+>>     # F_kl = Q_kl / d_k
+>>     F = Q / d[:, np.newaxis]
+>>
+>>     # Eigenvalues
+>>     eigenvalues = np.linalg.eigvals(F)
+>>     eigenvalues = np.real_if_close(eigenvalues)
+>>     eigenvalues = np.real(eigenvalues)
+>>
+>>     # Order by absolute magnitude
+>>     eigenvalues = sorted(
+>>         eigenvalues,
+>>         key=lambda x: abs(x),
+>>         reverse=True
+>>     )
+>>
+>>     # Second-largest eigenvalue
+>>     H = float(eigenvalues[1])
+>>
+>>     return H, F
+>>
+>>
+>> # ============================================================
+>> # 2. CROSS-GROUP BETWEENNESS CENTRALITY
+>> # ============================================================
+>>
+>> def cross_group_betweenness(G, groups):
+>>
+>>     group_A = [
+>>         node for node in G.nodes()
+>>         if groups[node] == "A"
+>>     ]
+>>
+>>     group_B = [
+>>         node for node in G.nodes()
+>>         if groups[node] == "B"
+>>     ]
+>>
+>>     raw_score = {
+>>         node: 0.0
+>>         for node in G.nodes()
+>>     }
+>>
+>>     # Only A-B pairs
+>>     for k in group_A:
+>>
+>>         for j in group_B:
+>>
+>>             if not nx.has_path(G, k, j):
+>>                 continue
+>>
+>>             shortest_paths = list(
+>>                 nx.all_shortest_paths(G, k, j)
+>>             )
+>>
+>>             total_paths = len(shortest_paths)
+>>
+>>             if total_paths == 0:
+>>                 continue
+>>
+>>             contribution = 1.0 / total_paths
+>>
+>>             for path in shortest_paths:
+>>
+>>                 # Do not count endpoints
+>>                 intermediary_nodes = path[1:-1]
+>>
+>>                 for i in intermediary_nodes:
+>>                     raw_score[i] += contribution
+>>
+>>     nA = len(group_A)
+>>     nB = len(group_B)
+>>
+>>     CB = {}
+>>
+>>     for i in G.nodes():
+>>
+>>         if groups[i] == "A":
+>>             denominator = (nA - 1) * nB
+>>
+>>         else:
+>>             denominator = nA * (nB - 1)
+>>
+>>         if denominator > 0:
+>>             CB[i] = raw_score[i] / denominator
+>>
+>>         else:
+>>             CB[i] = 0.0
+>>
+>>     return CB
+>>
+>>
+>> # ============================================================
+>> # 3. PRIVATE ECONOMIC ADVANTAGE
+>> # ============================================================
+>>
+>> def private_advantage(
+>>     H,
+>>     CB_b,
+>>     beta=10.0,
+>>     benchmark=5.0
+>> ):
+>>
+>>     # Economic advantage model:
+>>     #
+>>     # pi_b = benchmark + beta * H * CB_b
+>>     #
+>>     # PV_b = pi_b - benchmark
+>>     #
+>>     # Therefore:
+>>     #
+>>     # PV_b = beta * H * CB_b
+>>
+>>     pi_benchmark = benchmark
+>>
+>>     pi_b = (
+>>         pi_benchmark
+>>         + beta * H * CB_b
+>>     )
+>>
+>>     PV_b = (
+>>         pi_b
+>>         - pi_benchmark
+>>     )
+>>
+>>     return PV_b, pi_b, pi_benchmark
+>>
+>>
+>> # ============================================================
+>> # 4. ONE SIMULATION
+>> # ============================================================
+>>
+>> def run_one_simulation(
+>>     simulation_number,
+>>     nA=20,
+>>     nB=20,
+>>     beta=10.0,
+>>     benchmark=5.0
+>> ):
+>>
+>>     rng = np.random.default_rng(
+>>         simulation_number
+>>     )
+>>
+>>     # Same-group linking probability
+>>     p_same = rng.uniform(
+>>         0.18,
+>>         0.35
+>>     )
+>>
+>>     # Different-group linking probability
+>>     upper_cross_probability = min(
+>>         0.15,
+>>         p_same - 0.01
+>>     )
+>>
+>>     p_different = rng.uniform(
+>>         0.02,
+>>         upper_cross_probability
+>>     )
+>>
+>>     # Probability matrix
+>>     P = np.array([
+>>         [p_same, p_different],
+>>         [p_different, p_same]
+>>     ])
+>>
+>>     # Spectral homophily
+>>     H, F = spectral_homophily(
+>>         P,
+>>         [nA, nB]
+>>     )
+>>
+>>     # Generate network
+>>     G = nx.stochastic_block_model(
+>>         sizes=[nA, nB],
+>>         p=P.tolist(),
+>>         seed=simulation_number
+>>     )
+>>
+>>     # Assign groups
+>>     groups = {}
+>>
+>>     for node in G.nodes():
+>>
+>>         if node < nA:
+>>             groups[node] = "A"
+>>
+>>         else:
+>>             groups[node] = "B"
+>>
+>>     # Cross-group betweenness
+>>     CB = cross_group_betweenness(
+>>         G,
+>>         groups
+>>     )
+>>
+>>     # Strongest intermediary
+>>     intermediary = max(
+>>         CB,
+>>         key=CB.get
+>>     )
+>>
+>>     CB_b = CB[intermediary]
+>>
+>>     # Private economic advantage
+>>     PV_b, pi_b, pi_benchmark = private_advantage(
+>>         H,
+>>         CB_b,
+>>         beta,
+>>         benchmark
+>>     )
+>>
+>>     return {
+>>         "simulation": simulation_number,
+>>         "p_same": p_same,
+>>         "p_different": p_different,
+>>         "spectral_homophily": H,
+>>         "intermediary": intermediary,
+>>         "intermediary_group": groups[intermediary],
+>>         "cross_group_betweenness": CB_b,
+>>         "benchmark_payoff": pi_benchmark,
+>>         "actual_payoff": pi_b,
+>>         "private_advantage": PV_b
+>>     }
+>>
+>>
+>> # ============================================================
+>> # 5. RUN 100 SIMULATIONS
+>> # ============================================================
+>>
+>> results = []
+>>
+>> for simulation_number in range(1, 101):
+>>
+>>     result = run_one_simulation(
+>>         simulation_number
+>>     )
+>>
+>>     results.append(result)
+>>
+>>
+>> # ============================================================
+>> # 6. RESULTS TABLE
+>> # ============================================================
+>>
+>> results_df = pd.DataFrame(results)
+>>
+>> print("\nFIRST 10 SIMULATIONS\n")
+>>
+>> print(
+>>     results_df.head(10).to_string(
+>>         index=False
+>>     )
+>> )
+>>
+>>
+>> print("\nSUMMARY STATISTICS\n")
+>>
+>> summary = results_df[
+>>     [
+>>         "spectral_homophily",
+>>         "cross_group_betweenness",
+>>         "private_advantage"
+>>     ]
+>> ].describe()
+>>
+>> print(summary)
+>>
+>>
+>> # ============================================================
+>> # 7. SAVE RESULTS
+>> # ============================================================
+>>
+>> results_df.to_csv(
+>>     "homophily_simulation_results.csv",
+>>     index=False
+>> )
+>>
+>> print("\nResults saved as homophily_simulation_results.csv")
+>>
+>>
+>> # ============================================================
+>> # 8. HOMOPHILY VS CROSS-GROUP BETWEENNESS
+>> # ============================================================
+>>
+>> plt.figure()
+>>
+>> plt.scatter(
+>>     results_df["spectral_homophily"],
+>>     results_df["cross_group_betweenness"]
+>> )
+>>
+>> plt.xlabel("Spectral Homophily")
+>> plt.ylabel("Cross-Group Betweenness")
+>>
+>> plt.title(
+>>     "Spectral Homophily and Cross-Group Betweenness"
+>> )
+>>
+>> plt.tight_layout()
+>>
+>> plt.savefig(
+>>     "homophily_vs_betweenness.png",
+>>     dpi=300
+>> )
+>>
+>> plt.show()
+>>
+>>
+>> # ============================================================
+>> # 9. HOMOPHILY VS PRIVATE ECONOMIC ADVANTAGE
+>> # ============================================================
+>>
+>> plt.figure()
+>>
+>> plt.scatter(
+>>     results_df["spectral_homophily"],
+>>     results_df["private_advantage"]
+>> )
+>>
+>> plt.xlabel("Spectral Homophily")
+>> plt.ylabel("Private Economic Advantage")
+>>
+>> plt.title(
+>>     "Spectral Homophily and Private Economic Advantage"
+>> )
+>>
+>> plt.tight_layout()
+>>
+>> plt.savefig(
+>>     "homophily_vs_private_advantage.png",
+>>     dpi=300
+>> )
+>>
+>> plt.show()
+>>
+>>
+>> # ============================================================
+>> # 10. CROSS-GROUP BETWEENNESS VS PRIVATE ADVANTAGE
+>> # ============================================================
+>>
+>> plt.figure()
+>>
+>> plt.scatter(
+>>     results_df["cross_group_betweenness"],
+>>     results_df["private_advantage"]
+>> )
+>>
+>> plt.xlabel("Cross-Group Betweenness")
+>> plt.ylabel("Private Economic Advantage")
+>>
+>> plt.title(
+>>     "Cross-Group Betweenness and Private Economic Advantage"
+>> )
+>>
+>> plt.tight_layout()
+>>
+>> plt.savefig(
+>>     "betweenness_vs_private_advantage.png",
+>>     dpi=300
+>> )
+>>
+>> plt.show()
+>> '@ | Set-Content -Encoding UTF8 homophily_simulation.py
+PS C:\Users\NYRAH>
+PS C:\Users\NYRAH> python homophily_simulation.py
+
+FIRST 10 SIMULATIONS
+
+ simulation   p_same  p_different  spectral_homophily  intermediary intermediary_group  cross_group_betweenness  benchmark_payoff  actual_payoff  private_advantage
+          1 0.267010     0.143560            0.300678            31                  B                 0.087676               5.0       5.263623           0.263623
+          2 0.224474     0.058804            0.584833            36                  B                 0.103073               5.0       5.602802           0.602802
+          3 0.194560     0.050785            0.586010            38                  B                 0.168236               5.0       5.985879           0.985879
+          4 0.340320     0.086473            0.594779             6                  A                 0.147105               5.0       5.874949           0.874949
+          5 0.316850     0.125032            0.434093            31                  B                 0.058262               5.0       5.252912           0.252912
+          6 0.271488     0.064625            0.615456            11                  A                 0.142591               5.0       5.877583           0.877583
+          7 0.286266     0.136638            0.353812             4                  A                 0.096334               5.0       5.340842           0.340842
+          8 0.235585     0.148346            0.227226             9                  A                 0.099582               5.0       5.226278           0.226278
+          9 0.327942     0.057286            0.702586            39                  B                 0.132491               5.0       5.930861           0.930861
+         10 0.342520     0.046999            0.758684             5                  A                 0.216532               5.0       6.642792           1.642792
+
+SUMMARY STATISTICS
+
+       spectral_homophily  cross_group_betweenness  private_advantage
+count          100.000000               100.000000         100.000000
+mean             0.513527                 0.128847           0.732799
+std              0.174241                 0.058510           0.602939
+min              0.150610                 0.058262           0.132316
+25%              0.387399                 0.090363           0.369187
+50%              0.483047                 0.113546           0.508002
+75%              0.619636                 0.137161           0.875607
+max              0.878428                 0.354555           2.840822
+
+Results saved as homophily_simulation_results.csv
+
+
+
+
+
+
