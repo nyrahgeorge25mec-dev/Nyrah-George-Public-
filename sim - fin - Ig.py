@@ -398,7 +398,7 @@ def run_one_simulation(
 
     # STEP 4: CROSS-GROUP PROBABILITY
 
-    upper_cross_probability = min(
+    upper_cross_probability = max(
         0.15,
         p_same - 0.01
     )
